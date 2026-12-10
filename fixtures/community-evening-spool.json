@@ -113,5 +113,43 @@
     "expectedConfirmedDiscountCentsAfterTamper": 3000,
     "fuzzSeed": 20261210,
     "fuzzIterations": 48
+  },
+  "bypassPatchScenario": {
+    "description": "主导出文件拔盘瞬间损毁两处帧体扇区，服务台本地循环缓存导出旁路补丁补回缺失记录（全部为本地虚构数据）",
+    "damagedFrameIndexes": [
+      1,
+      4
+    ],
+    "recoveryRecordsByGap": [
+      [
+        {
+          "boothId": "BOOTH-PLAZA-N1",
+          "recordSeq": 2,
+          "operation": "REDEEM_PERK",
+          "stubSerial": "STUB-WH-8801",
+          "eventTimestampSec": 1765368950,
+          "perkCode": "PERK-DRINK-1200",
+          "discountCents": 1200
+        }
+      ],
+      [
+        {
+          "boothId": "BOOTH-STREET-E2",
+          "recordSeq": 2,
+          "operation": "REDEEM_PERK",
+          "stubSerial": "STUB-WH-8802",
+          "eventTimestampSec": 1765369320,
+          "perkCode": "PERK-SNACK-2000",
+          "discountCents": 2000
+        }
+      ]
+    ],
+    "competingDiscountCents": 8800,
+    "expectedAssertions": {
+      "patchedGapCount": 2,
+      "patchRecoveredFrames": 2,
+      "confirmedDiscountCentsAfterPatches": 6000,
+      "originalFrameCountPreserved": 7
+    }
   }
 }

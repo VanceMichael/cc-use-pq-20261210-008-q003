@@ -32,6 +32,30 @@ export const TLV_TAG_MERCHANT_CODE = 0x02;
 export const TLV_TAG_TERMINAL_REV = 0x03;
 export const TLV_TAG_UPGRADED_FROM_V1 = 0x10;
 export const TLV_TAG_SOURCE_OFFSET = 0x11;
+// 旁路补丁溯源扩展：标记由补丁补回的原缺口区间与包摘要，均为传输溯源标签，
+// 不参与规范逻辑摘要（canonicalLogicalDigest），因此跨版本重编码仍保持逻辑等价。
+export const TLV_TAG_PATCH_GAP_START = 0x12;
+export const TLV_TAG_PATCH_GAP_END = 0x13;
+export const TLV_TAG_PATCH_PACKAGE_SHA = 0x14;
+export const TLV_TAG_RECOVERY_FRAME = 0x15;
+
+// ---------------------------------------------------------------------------
+// SVBP：带双侧锚点见证的二进制旁路补丁包（StubVault Bypass Patch）
+// ---------------------------------------------------------------------------
+export const SVBP_MAGIC_BYTES = Buffer.from([0x53, 0x56, 0x42, 0x50]);
+export const SVBP_MAGIC_U32 = 0x53564250;
+export const SVBP_VERSION = 1;
+export const SVBP_HEADER_BYTES = 196;
+
+// 左/右锚点见证类型：相邻合法帧，或流首/流尾的容器边界。
+export const PATCH_ANCHOR_LEFT_FRAME = 0;
+export const PATCH_ANCHOR_LEFT_CONTAINER_HEAD = 1;
+export const PATCH_ANCHOR_RIGHT_FRAME = 2;
+export const PATCH_ANCHOR_RIGHT_CONTAINER_TAIL = 3;
+
+export function isPatchFrameAnchorKind(kind: number): boolean {
+  return kind === PATCH_ANCHOR_LEFT_FRAME || kind === PATCH_ANCHOR_RIGHT_FRAME;
+}
 
 export type StubOperation = 'ISSUE_STUB' | 'REDEEM_PERK' | 'AMEND_NOTE' | 'CHECKPOINT_SEAL';
 
@@ -60,7 +84,12 @@ export type DecodeErrorCode =
   | 'BITSTREAM_VARINT_OVERLONG' | 'BITSTREAM_ZERO_OFFSET' | 'BITSTREAM_BACKREF_OOB'
   | 'BITSTREAM_PADDING_NONZERO' | 'BITSTREAM_LENGTH_MISMATCH'
   | 'PAYLOAD_MALFORMED_FIELD' | 'PAYLOAD_INVALID_UTF8' | 'PAYLOAD_TLV_TRUNCATED'
-  | 'PAYLOAD_TLV_DUPLICATE_TAG' | 'PAYLOAD_TLV_COUNT_EXCEEDED' | 'PAYLOAD_DOMAIN_CONSTRAINT';
+  | 'PAYLOAD_TLV_DUPLICATE_TAG' | 'PAYLOAD_TLV_COUNT_EXCEEDED' | 'PAYLOAD_DOMAIN_CONSTRAINT'
+  | 'PATCH_PACKAGE_TRUNCATED' | 'PATCH_PACKAGE_BAD_MAGIC' | 'PATCH_PACKAGE_VERSION_UNSUPPORTED'
+  | 'PATCH_PACKAGE_HEADER_CRC_MISMATCH' | 'PATCH_PACKAGE_BODY_CRC_MISMATCH'
+  | 'PATCH_ARCHIVE_SHA_MISMATCH' | 'PATCH_RANGE_OUT_OF_BOUNDS' | 'PATCH_ANCHOR_WITNESS_MISMATCH'
+  | 'PATCH_INNER_BITSTREAM_MALFORMED' | 'PATCH_OVERLAPS_LIVE_FRAME' | 'PATCH_COMPETING_PAYLOAD'
+  | 'PATCH_DOUBLE_REDEMPTION_CONFLICT';
 
 export class WireCodecError extends Error {
   public readonly code: DecodeErrorCode;
@@ -161,6 +190,17 @@ export interface WireFrameEnvelope {
   readonly rawSha256: string;
   readonly logicalDigest: string;
   readonly record: StubRecord;
+  /**
+   * 仅当该帧来自旁路补丁载荷时存在；标识补丁来源与所修补的原归档缺口区间。
+   * 原流帧该字段恒为 undefined，物理偏移/哈希不受任何补丁影响。
+   */
+  readonly patchRecovery?: PatchRecoveryProvenance;
+}
+
+export interface PatchRecoveryProvenance {
+  readonly patchPackageSha256: string;
+  readonly gapStartOffset: number;
+  readonly gapEndOffset: number;
 }
 
 export interface CorruptSpanDiagnostic {
